@@ -15,41 +15,88 @@
   #mapa{flex:1}
   footer{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
   p{margin:0 0 10px;font-size:15px}
-  button{width:100%;padding:16px;border:0;border-radius:12px;background:var(--accion);color:#fff;font-size:17px;font-weight:600}
+  button,input,select{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;font:inherit;font-size:16px}
+  button{border:0;background:var(--accion);color:#fff;font-weight:600}
+  input,select{border:1px solid #8a94a6;background:var(--fondo);color:var(--texto);margin:4px 0 12px}
+  dialog{width:88%;border:0;border-radius:16px;background:var(--fondo);color:var(--texto)}
+  dialog button{margin-top:8px}
+  .sec{background:none;color:var(--accion)}
 </style>
 </head>
 <body>
 <div id="mapa"></div>
 <footer>
-  <p id="estado">Toca el botón para ver dónde estás.</p>
-  <button id="ubicar">Ver mi ubicación</button>
+  <p id="estado"></p>
+  <button id="aqui">Estoy aquí</button>
 </footer>
+<dialog id="ficha">
+  <form id="form" method="dialog">
+    <label>Negocio<input id="nombre" required></label>
+    <label>Tipo<select id="tipo"><option>Taller de motos</option><option>Taller de carros</option><option>Lavadero</option><option>Restaurante</option><option>Belleza</option><option>Otro</option></select></label>
+    <label>Estado<select id="est"><option>Vendido</option><option>Volver</option><option>No interesado</option><option>Pedido pendiente</option></select></label>
+    <label>Cuándo volver<input id="cuando" type="datetime-local"></label>
+    <label>Nota o motivo<input id="nota"></label>
+    <button>Guardar</button>
+    <button type="button" class="sec" id="cancelar">Cancelar</button>
+    <button type="button" class="sec" id="borrar">Borrar registro</button>
+  </form>
+</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
+  const $ = id => document.getElementById(id);
+  const colores = {'Vendido':'#1a9e4b','Volver':'#e6a800','No interesado':'#d33a2c','Pedido pendiente':'#1f5fd0'};
+  const campos = ['nombre','tipo','est','cuando','nota'];
   const mapa = L.map('mapa').setView([4.6533, -74.0836], 12);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap'
-  }).addTo(mapa);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(mapa);
+  const capa = L.layerGroup().addTo(mapa);
+  let datos = [], actual;
+  try { datos = JSON.parse(localStorage.getItem('martoc') || '[]'); } catch (e) {}
 
-  const estado = document.getElementById('estado');
-  let punto, radio;
+  function pintar() {
+    capa.clearLayers();
+    datos.forEach(d => {
+      const etiqueta = document.createElement('span');
+      etiqueta.textContent = d.nombre;
+      L.circleMarker([d.lat, d.lng], {radius: 10, color: '#fff', fillColor: colores[d.est], fillOpacity: 1})
+        .bindTooltip(etiqueta).on('click', () => abrir(d)).addTo(capa);
+    });
+    $('estado').textContent = 'Negocios registrados: ' + datos.length + '. Toca un punto para editarlo.';
+  }
 
-  document.getElementById('ubicar').onclick = () => {
-    estado.textContent = 'Buscando tu ubicación…';
-    mapa.locate({setView: true, maxZoom: 17, enableHighAccuracy: true, timeout: 15000});
+  function guardar() {
+    try { localStorage.setItem('martoc', JSON.stringify(datos)); pintar(); }
+    catch (e) { pintar(); $('estado').textContent = 'No se pudo guardar en este teléfono.'; }
+  }
+
+  function abrir(d) {
+    actual = d;
+    $('form').reset();
+    campos.forEach(c => { if (d[c] !== undefined) $(c).value = d[c]; });
+    $('borrar').hidden = !d.id;
+    $('borrar').textContent = 'Borrar registro';
+    $('ficha').showModal();
+  }
+
+  $('form').onsubmit = () => {
+    campos.forEach(c => actual[c] = $(c).value);
+    if (!actual.id) { actual.id = Date.now(); datos.push(actual); }
+    guardar();
+  };
+  $('cancelar').onclick = () => $('ficha').close();
+  $('borrar').onclick = () => {
+    if ($('borrar').textContent === 'Borrar registro') { $('borrar').textContent = 'Toca otra vez para borrar'; return; }
+    datos = datos.filter(d => d !== actual);
+    $('ficha').close();
+    guardar();
   };
 
-  mapa.on('locationfound', e => {
-    if (punto) { punto.remove(); radio.remove(); }
-    radio = L.circle(e.latlng, {radius: e.accuracy, weight: 1}).addTo(mapa);
-    punto = L.circleMarker(e.latlng, {radius: 8, color: '#fff', fillColor: '#1f5fd0', fillOpacity: 1}).addTo(mapa);
-    estado.textContent = 'Ubicación encontrada. Precisión: ' + Math.round(e.accuracy) + ' m.';
-  });
-
-  mapa.on('locationerror', () => {
-    estado.textContent = 'No pude ubicarte. Revisa que la ubicación esté permitida para Safari y vuelve a tocar el botón.';
-  });
+  $('aqui').onclick = () => {
+    $('estado').textContent = 'Buscando tu ubicación…';
+    mapa.locate({setView: true, maxZoom: 18, enableHighAccuracy: true, timeout: 15000});
+  };
+  mapa.on('locationfound', e => { pintar(); abrir({lat: e.latlng.lat, lng: e.latlng.lng}); });
+  mapa.on('locationerror', () => $('estado').textContent = 'No pude ubicarte. Permite la ubicación y vuelve a intentar.');
+  pintar();
 </script>
 </body>
 </html>

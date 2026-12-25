@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Martoc">
+<title>Martoc Mapa</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{--fondo:#fff;--texto:#14233b;--accion:#1f5fd0;color-scheme:light dark}
+  @media (prefers-color-scheme:dark){:root{--fondo:#14233b;--texto:#fff;--accion:#3b7cf0}}
+  html,body{height:100%;margin:0}
+  body{display:flex;flex-direction:column;background:var(--fondo);color:var(--texto);font-family:-apple-system,sans-serif}
+  #mapa{flex:1}
+  footer{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  p{margin:0 0 10px;font-size:15px}
+  button{width:100%;padding:16px;border:0;border-radius:12px;background:var(--accion);color:#fff;font-size:17px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<footer>
+  <p id="estado">Toca el botón para ver dónde estás.</p>
+  <button id="ubicar">Ver mi ubicación</button>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  const mapa = L.map('mapa').setView([4.6533, -74.0836], 12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap'
+  }).addTo(mapa);
+
+  const estado = document.getElementById('estado');
+  let punto, radio;
+
+  document.getElementById('ubicar').onclick = () => {
+    estado.textContent = 'Buscando tu ubicación…';
+    mapa.locate({setView: true, maxZoom: 17, enableHighAccuracy: true, timeout: 15000});
+  };
+
+  mapa.on('locationfound', e => {
+    if (punto) { punto.remove(); radio.remove(); }
+    radio = L.circle(e.latlng, {radius: e.accuracy, weight: 1}).addTo(mapa);
+    punto = L.circleMarker(e.latlng, {radius: 8, color: '#fff', fillColor: '#1f5fd0', fillOpacity: 1}).addTo(mapa);
+    estado.textContent = 'Ubicación encontrada. Precisión: ' + Math.round(e.accuracy) + ' m.';
+  });
+
+  mapa.on('locationerror', () => {
+    estado.textContent = 'No pude ubicarte. Revisa que la ubicación esté permitida para Safari y vuelve a tocar el botón.';
+  });
+</script>
+</body>
+</html>
